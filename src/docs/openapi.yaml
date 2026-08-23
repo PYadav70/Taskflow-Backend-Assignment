@@ -1,0 +1,452 @@
+openapi: 3.0.3
+
+info:
+  title: TaskFlow API
+  description: Multi-tenant task management backend API
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:4000
+    description: Local development server
+
+tags:
+  - name: Health
+  - name: Authentication
+  - name: Projects
+  - name: Tasks
+  - name: Jobs
+
+paths:
+
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      responses:
+        "200":
+          description: API is healthy
+
+  /auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: User registered successfully
+        "400":
+          description: Validation error
+        "429":
+          description: Too many requests
+
+  /auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login successful
+        "401":
+          description: Invalid credentials
+        "429":
+          description: Too many requests
+
+  /auth/refresh:
+    post:
+      tags:
+        - Authentication
+      summary: Refresh access token
+      responses:
+        "200":
+          description: Token refreshed
+        "401":
+          description: Invalid or expired refresh token
+
+  /auth/logout:
+    post:
+      tags:
+        - Authentication
+      summary: Logout
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Logout successful
+        "401":
+          description: Authentication required
+
+  /auth/me:
+    get:
+      tags:
+        - Authentication
+      summary: Get current authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current user
+        "401":
+          description: Authentication required
+
+  /auth/admin-test:
+    get:
+      tags:
+        - Authentication
+      summary: Admin-only endpoint
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Admin access granted
+        "401":
+          description: Authentication required
+        "403":
+          description: Admin role required
+
+  /projects:
+    post:
+      tags:
+        - Projects
+      summary: Create project
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Project created
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden
+
+    get:
+      tags:
+        - Projects
+      summary: List projects
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Projects returned
+        "401":
+          description: Authentication required
+
+  /projects/{projectId}:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+    get:
+      tags:
+        - Projects
+      summary: Get project
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Project returned
+        "401":
+          description: Authentication required
+        "403":
+          description: Cross-tenant access denied
+        "404":
+          description: Project not found
+
+    patch:
+      tags:
+        - Projects
+      summary: Update project
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Project updated
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden
+        "404":
+          description: Project not found
+
+    delete:
+      tags:
+        - Projects
+      summary: Delete project
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Project deleted
+        "401":
+          description: Authentication required
+        "403":
+          description: Admin access required
+        "404":
+          description: Project not found
+
+  /projects/{projectId}/tasks:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+    post:
+      tags:
+        - Tasks
+      summary: Create task
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Task created
+        "400":
+          description: Validation error
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden
+
+    get:
+      tags:
+        - Tasks
+      summary: List tasks
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+
+      responses:
+        "200":
+          description: Tasks returned
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden
+
+  /projects/{projectId}/tasks/{taskId}:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+    get:
+      tags:
+        - Tasks
+      summary: Get task
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Task returned
+        "401":
+          description: Authentication required
+        "403":
+          description: Cross-tenant access denied
+        "404":
+          description: Task not found
+
+    patch:
+      tags:
+        - Tasks
+      summary: Update task
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Task updated
+        "400":
+          description: Validation error
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden
+        "404":
+          description: Task not found
+
+    delete:
+      tags:
+        - Tasks
+      summary: Delete task
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Task deleted
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden
+        "404":
+          description: Task not found
+
+  /projects/{projectId}/tasks/{taskId}/assign:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+    post:
+      tags:
+        - Tasks
+      summary: Assign task
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Task assigned
+        "400":
+          description: Validation error
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden
+
+    delete:
+      tags:
+        - Tasks
+      summary: Unassign task
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Task unassigned
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden
+
+  /projects/{projectId}/dashboard:
+    get:
+      tags:
+        - Tasks
+      summary: Project dashboard
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Dashboard returned
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden
+
+  /jobs/{id}:
+    get:
+      tags:
+        - Jobs
+      summary: Get background job
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Job returned
+        "401":
+          description: Authentication required
+        "404":
+          description: Job not found
+
+components:
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+
+    RegisterRequest:
+      type: object
+      required:
+        - name
+        - email
+        - password
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password

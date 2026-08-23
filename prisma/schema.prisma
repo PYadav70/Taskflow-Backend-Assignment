@@ -42,6 +42,7 @@ model User {
   // CASCADE: deleting a user removes their organization memberships.
   // RESTRICT: assignments/comments prevent deletion when historical
   // ownership/authorship must be preserved.
+  emailNotificationJobs EmailNotificationJob[]
 }
 
 model Organization {
@@ -110,8 +111,9 @@ model Task {
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  assignments TaskAssignment[]
-  comments    Comment[]
+  assignments           TaskAssignment[]
+  comments              Comment[]
+  emailNotificationJobs EmailNotificationJob[]
 
   // Task lists are normally scoped to a project.
   @@index([projectId])
@@ -135,7 +137,8 @@ model TaskAssignment {
 
   task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  emailNotificationJobs EmailNotificationJob[]
 
   // Prevent duplicate assignment of the same user to a task.
   @@unique([taskId, userId])
@@ -177,4 +180,24 @@ model RefreshToken {
   @@index([userId])
   // Frequently queried to identify active/non-revoked tokens.
   @@index([expiresAt])
+}
+
+model EmailNotificationJob {
+  id           String   @id @default(uuid()) @db.Uuid
+  assignmentId String   @db.Uuid
+  taskId       String   @db.Uuid
+  userId       String   @db.Uuid
+  status       String   @default("pending")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assignment TaskAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([assignmentId])
+  @@index([status])
+  @@index([createdAt])
 }

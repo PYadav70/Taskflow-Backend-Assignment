@@ -1,10 +1,6 @@
 import { prisma } from "../../../lib/prisma";
-import type {
-  CreateTaskInput,
-  UpdateTaskInput,
-  TaskListQuery,
-} from "./task.schema";
-
+import type {CreateTaskInput,UpdateTaskInput,TaskListQuery,} from "./task.schema";
+import { emailNotificationQueue } from "../../jobs/notification.queue";
 async function getOrganizationProject(
   orgId: string,
   projectId: string,
@@ -321,10 +317,58 @@ export async function assignUserToTask(
     throw new Error("USER_NOT_IN_ORGANIZATION");
   }
 
-  const assignment = await prisma.taskAssignment.create({
-    data: {
-      taskId,
-      userId,
+  const result = await prisma.$transaction(async (tx) => {
+    const assignment = await tx.taskAssignment.create({
+      data: {
+        taskId,
+        userId,
+      },
+    });
+
+    const notificationJob =
+      await tx.emailNotificationJob.create({
+        data: {
+          assignmentId: assignment.id,
+          taskId,
+          userId,
+          status: "pending",
+        },
+      });
+
+    return {
+      assignment,
+      notificationJob,
+    };
+  });
+
+  try {
+    await emailNotificationQueue.add(
+      "task-assigned",
+      {
+        assignmentId: result.assignment.id,
+        taskId,
+        userId,
+        projectId,
+      },
+      {
+        jobId: result.notificationJob.id,
+      },
+    );
+  } catch (error) {
+    console.error(
+      "Failed to enqueue email notification:",
+      error,
+    );
+
+    // The assignment and durable notification record already
+    // exist in PostgreSQL. The notification can be retried
+    // later by the job dispatcher.
+    throw new Error("NOTIFICATION_ENQUEUE_FAILED");
+  }
+
+  return prisma.taskAssignment.findUnique({
+    where: {
+      id: result.assignment.id,
     },
     include: {
       user: {
@@ -336,8 +380,6 @@ export async function assignUserToTask(
       },
     },
   });
-
-  return assignment;
 }
 
 /**
