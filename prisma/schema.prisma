@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  org_admin
+  member
+}
+
+enum Status {
+  todo
+  in_progress
+  review
+  done
+}
+
+enum Priority {
+  low
+  medium
+  high
+  urgent
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships   OrgMember[]
+  assignments   TaskAssignment[]
+  comments      Comment[]
+  refreshTokens RefreshToken[]
+
+  // CASCADE: deleting a user removes their organization memberships.
+  // RESTRICT: assignments/comments prevent deletion when historical
+  // ownership/authorship must be preserved.
+}
+
+model Organization {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members  OrgMember[]
+  projects Project[]
+
+  // CASCADE: organization deletion removes its memberships.
+  // RESTRICT: projects prevent accidental deletion of organization data.
+}
+
+model OrgMember {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  role           Role     @default(member)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // A user can belong to an organization only once.
+  @@unique([organizationId, userId])
+  // Frequently queried when checking whether a user belongs to an
+  // organization and when loading organization members.
+  @@index([organizationId])
+  // Frequently queried when finding all organizations for a user.
+  @@index([userId])
+}
+
+model Project {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  description    String?
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  tasks Task[]
+
+  // Multi-tenant queries frequently retrieve projects by organization.
+  @@index([organizationId])
+  // Useful when listing active/deleted projects separately.
+  @@index([deletedAt])
+}
+
+model Task {
+  id          String    @id @default(uuid()) @db.Uuid
+  projectId   String    @db.Uuid
+  title       String
+  description String?
+  status      Status    @default(todo)
+  priority    Priority  @default(medium)
+  dueDate     DateTime?
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  assignments TaskAssignment[]
+  comments    Comment[]
+
+  // Task lists are normally scoped to a project.
+  @@index([projectId])
+  // Required task filtering by status.
+  @@index([status])
+  // Required task filtering by priority.
+  @@index([priority])
+  // Required task filtering by due-date range.
+  @@index([dueDate])
+  // Useful for project dashboards grouped by status.
+  @@index([projectId, status])
+  // Useful for filtering active/deleted tasks.
+  @@index([deletedAt])
+}
+
+model TaskAssignment {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  // Prevent duplicate assignment of the same user to a task.
+  @@unique([taskId, userId])
+  // Frequently queried when loading all assignments for a task.
+  @@index([taskId])
+  // Frequently queried when finding tasks assigned to a user.
+  @@index([userId])
+}
+
+model Comment {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @db.Uuid
+  authorId  String   @db.Uuid
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  // Comments are normally loaded by task.
+  @@index([taskId])
+  // Useful when querying comments written by a particular user.
+  @@index([authorId])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Frequently queried when validating a refresh token.
+  @@index([userId])
+  // Frequently queried to identify active/non-revoked tokens.
+  @@index([expiresAt])
+}
